@@ -27,7 +27,7 @@
 
 ```bash
 cd /home/winfish92/lens-measure
-/opt/gradle-8.5/bin/gradle testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleDebug
 ```
 
 The installable APK is generated at:
@@ -37,3 +37,16 @@ To install onto a connected Android phone via USB debugging:
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## GitHub Actions Auto-Build & Releases
+
+The workflow at `.github/workflows/android-build-release.yml` automatically runs unit tests and builds an installable APK:
+
+- **Every push / PR to `main`:** Runs all unit tests, builds the APK, and uploads it as a downloadable Actions artifact (`LensMeasure-APK-...`).
+- **Push a version tag (`v*`):** Builds the APK and automatically publishes a **GitHub Release** with the `.apk` and `.sha256` checksum attached:
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+- **One-click manual release:** Open the **Actions → Android Build & Release → Run workflow** tab in GitHub, keep **Publish as a GitHub Release** checked, and optionally enter a tag like `v1.0.0`.
+
