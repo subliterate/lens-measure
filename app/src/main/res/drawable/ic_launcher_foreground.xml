@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Precision crosshair & ruler badge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="3.5"
+        android:strokeColor="#00E5FF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,16 L54,30 M54,78 L54,92 M16,54 L30,54 M78,54 L92,54"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,64 L74,44"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFB300"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M34,60 A4,4 0 1,1 33.99,60 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M74,40 A4,4 0 1,1 73.99,40 Z" />
+</vector>

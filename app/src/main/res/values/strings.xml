@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LensMeasure</string>
+    <string name="mode_ar">AR 3D</string>
+    <string name="mode_reference">Photo Ruler</string>
+    <string name="mode_tilt">Tilt Height</string>
+
+    <string name="submode_line">Line</string>
+    <string name="submode_height">Height</string>
+    <string name="submode_area">Area</string>
+    <string name="submode_rect">Rect</string>
+
+    <string name="action_undo">Undo</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_save">Save</string>
+    <string name="action_history">History</string>
+    <string name="action_help">Guide</string>
+    <string name="action_freeze">Capture</string>
+    <string name="action_live">Live</string>
+    <string name="action_gallery">Gallery</string>
+    <string name="action_torch">Flash</string>
+
+    <string name="camera_permission_rationale">LensMeasure needs camera access to measure objects through your lens.</string>
+    <string name="grant_permission">Grant Camera Access</string>
+    <string name="ar_not_supported_title">ARCore Not Available</string>
+    <string name="ar_not_supported_msg">This device does not support Google Play Services for AR. You can still measure accurately with Photo Ruler (reference calibration) and Tilt Height modes.</string>
+    <string name="switch_to_photo_ruler">Use Photo Ruler</string>
+
+    <string name="history_title">Saved Measurements</string>
+    <string name="history_empty">No saved measurements yet.\nTap Save in any mode to record a measurement.</string>
+    <string name="help_title">Measurement Accuracy Guide</string>
+</resources>
