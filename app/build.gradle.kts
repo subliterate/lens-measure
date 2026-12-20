@@ -63,6 +63,10 @@ dependencies {
     // EXIF orientation handling for imported photos
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
+    // On-device ML Kit Object Detection & Image Labeling (instant offline object recognition)
+    implementation("com.google.mlkit:object-detection:17.0.2")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+
     // Unit testing
     testImplementation("junit:junit:4.13.2")
 }

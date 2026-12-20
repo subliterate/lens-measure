@@ -186,6 +186,34 @@ class ReferenceCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Snaps the 4 amber reference corners to an auto-detected perspective quad. */
+    fun setReferenceCorners(corners: List<Point2D>) {
+        if (corners.size != 4 || !preset.isRectangular) return
+        refPoints.clear()
+        for (c in corners) {
+            refPoints.add(PointF(c.x.toFloat(), c.y.toFloat()))
+        }
+        recomputeAndNotify()
+        invalidate()
+    }
+
+    /** Snaps measurement handles to an auto-detected straight or curved object's vertices. */
+    fun setMeasurementPoints(points: List<Point2D>, targetSubMode: ReferenceSubMode) {
+        if (points.size < 2) return
+        subMode = targetSubMode
+        measurePoints.clear()
+        for (p in points) {
+            measurePoints.add(PointF(p.x.toFloat(), p.y.toFloat()))
+        }
+        recomputeAndNotify()
+        invalidate()
+    }
+
+    fun getCurrentCalibration(): PlaneCalibration? {
+        recomputeCalibration()
+        return calibration
+    }
+
     fun addMeasureNode() {
         if (width <= 0 || height <= 0) return
         when (subMode) {

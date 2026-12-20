@@ -1,25 +1,36 @@
-# LensMeasure — Hybrid Android Camera Measurement App
+# LensMeasure — Hybrid AI & AR Android Camera Measurement App
 
-**LensMeasure** is a native Kotlin Android app that measures real-world objects through your camera lens using three complementary measurement engines:
+**LensMeasure** is a native Kotlin Android app that performs **instant on-device object recognition and automatic measurements** (for both straight-edged objects and smooth curved/circular/oval silhouettes), alongside manual precision tools:
 
-1. **AR 3D Tape Measure** *(Google ARCore + Depth API + OpenGL ES 2.0)*
+1. **Auto AI — Instant Object Recognition & Automatic Measurement** *(On-device ML Kit + Pure-Kotlin CV Curve/Shape Fitter + ARCore / Homography / Pinhole Scale)*
+   - Recognizes everyday objects on-device using **ML Kit Object Detection & Image Labeling** (offline, real-time).
+   - Fits tight geometric models to **both straight edges AND smooth curves**:
+     - **Straight-edged objects** (`Rectangle / Quad`): Ramer-Douglas-Peucker 4-corner detection + Rotating Calipers Minimum-Area Oriented Bounding Box (`W × H`, Area, Perimeter).
+     - **Circular objects** (`Circle`): Kåsa algebraic least-squares circle fit (`Ø Diameter`, Circumference, Area).
+     - **Elliptical / Oval objects** (`Ellipse`): Second-moment/PCA oriented ellipse fit (`Major × Minor Axes`, Ramanujan Perimeter, Area).
+     - **Smooth continuous freeform curves** (`Curved Object`): Chaikin corner-cutting smooth contour tracing (eliminates pixel-staircase bias) with arc-length Perimeter, Shoelace Area, and OBB dimensions.
+   - **3 Automatic Real-World Scale Engines**:
+     - **AR 3D Depth & Plane Projection** (default on ARCore devices): Projects 2D straight/curved contours directly onto 3D AR planes (automatically un-warping oblique perspective!) or uses ARCore Depth API + camera intrinsics.
+     - **Auto Ref Card** (works on every Android phone): Automatically detects an ISO Credit Card in view, computes a 4-corner perspective homography, and measures every other object on that plane in millimeters.
+     - **Optical Pinhole Distance Est.**: Uses real Camera2 focal length & sensor size + working distance slider.
+   - Includes temporal EMA tracking (`MeasurementTracker`) for jitter-free live readouts, tap-to-inspect, freeze/pause, and annotated PNG export.
+
+2. **AR 3D Tape Measure** *(Google ARCore + Depth API + OpenGL ES 2.0)*
    - **Line / Chain**: Pin multiple 3D anchors to measure distances and multi-segment chains.
    - **Height**: Anchor the base of an object on the floor/table and tilt straight up — projects the camera center ray onto the exact vertical axis above the base point even when no surface exists behind the top edge.
    - **Area & Perimeter**: Pin 3+ corners on any horizontal, vertical, or tilted plane to compute live surface area and perimeter.
-   - Automatic fallback to Photo Ruler on devices without ARCore.
 
-2. **Photo Ruler (Reference Calibration)** *(Works on EVERY Android phone)*
-   - Uses a **4-point Projective Homography (DLT)** solver for rectangular references (Credit/ID Card, A4 Sheet, US Letter, Custom W×H) to mathematically cancel out camera perspective tilt!
-   - Also supports 2-point scale calibration for coins (US Quarter, 1 Euro, NZ $1) or 1D rulers.
+3. **Photo Ruler (Reference Calibration + 1-Tap `✨ Auto` Scan)** *(Works on EVERY Android phone)*
+   - Uses a **4-point Projective Homography (DLT)** solver for rectangular references (Credit/ID Card, A4 Sheet, US Letter, Custom W×H) to mathematically cancel out camera perspective tilt.
+   - **1-Tap `✨ Auto`**: Automatically finds and snaps the 4 amber corners onto the reference card AND detects/measures straight or curved target objects in the photo.
    - Includes **SNAP freeze-frame**, **Gallery photo import** (EXIF-aware), **Lock Reference**, and a **2.6× Magnifying Loupe** above your finger for pixel-exact corner placement.
-   - Supports **Line/Chain**, **Rectangle (W × H & Area)**, and **Polygon Area**.
 
-3. **Tilt Height & Distance** *(CameraX + Sensor Fusion Trigonometry)*
+4. **Tilt Height & Distance** *(CameraX + Sensor Fusion Trigonometry)*
    - Works on every Android phone with an orientation/gravity sensor for tall or distant objects (doors, walls, trees, buildings).
    - Digital spirit-level roll indicator + live pitch angle readout.
    - Two-step workflow: aim at object base → **Lock Base** (computes ground distance), then aim at top → **Lock Top** (computes true height above or below eye level).
 
-4. **Units, Annotated Snapshots & History**
+5. **Units, Annotated Snapshots & History**
    - Instant toggle between **Metric** (`mm / cm / m`, `cm² / m²`) and **Imperial** (`in / ft' in"`, `in² / ft²`).
    - Saves annotated PNG snapshots to `Pictures/LensMeasure` and logs every measurement to local history with one-tap copy & delete.
 

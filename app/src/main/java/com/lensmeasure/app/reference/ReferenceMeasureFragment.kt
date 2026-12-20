@@ -27,7 +27,14 @@ import com.lensmeasure.app.data.HistoryRepository
 import com.lensmeasure.app.data.MeasurementRecord
 import com.lensmeasure.app.data.ReferencePreset
 import com.lensmeasure.app.databinding.FragmentReferenceBinding
+import com.lensmeasure.app.math.Point2D
+import com.lensmeasure.app.math.UnitFormatter
 import com.lensmeasure.app.math.UnitSystem
+import com.lensmeasure.app.vision.AutoObjectDetector
+import com.lensmeasure.app.vision.DetectedShapeKind
+import com.lensmeasure.app.vision.RayPlaneMath
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
 class ReferenceMeasureFragment : Fragment() {
 
@@ -43,6 +50,9 @@ class ReferenceMeasureFragment : Fragment() {
     private var currentSubMode: ReferenceSubMode = ReferenceSubMode.LINE
     private var frozenBitmap: Bitmap? = null
     private var lastSummary: ReferenceMeasurementSummary? = null
+
+    private var autoDetector: AutoObjectDetector? = null
+    private val scanExecutor = Executors.newSingleThreadExecutor()
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -111,6 +121,10 @@ class ReferenceMeasureFragment : Fragment() {
             } else {
                 "Align amber handles to ${currentPreset.name}"
             }
+        }
+
+        binding.btnRefAutoScan.setOnClickListener {
+            runOneTapAutoScan()
         }
 
         binding.btnRefFreeze.setOnClickListener {
@@ -342,9 +356,123 @@ class ReferenceMeasureFragment : Fragment() {
         Toast.makeText(requireContext(), "Saved ${summary.primaryLabel} to History & Gallery", Toast.LENGTH_SHORT).show()
     }
 
+    private fun runOneTapAutoScan() {
+        // Freeze live preview automatically if not yet frozen
+        val sourceBmp = frozenBitmap ?: binding.refPreviewView.bitmap?.also { snap ->
+            enterFrozenMode(snap)
+        }
+        if (sourceBmp == null || sourceBmp.isRecycled) {
+            Toast.makeText(requireContext(), "Wait for camera frame or load a photo first", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val viewW = binding.refCanvasView.width.toFloat()
+        val viewH = binding.refCanvasView.height.toFloat()
+        if (viewW < 20f || viewH < 20f) return
+
+        val copyBmp = sourceBmp.copy(Bitmap.Config.ARGB_8888, false)
+        val presetSnapshot = currentPreset
+        val refLocked = binding.refCanvasView.isReferenceLocked()
+        binding.tvRefHint.text = "Scanning reference & objects..."
+
+        scanExecutor.execute {
+            try {
+                if (autoDetector == null) {
+                    autoDetector = AutoObjectDetector(streamMode = false)
+                }
+                val det = autoDetector!!
+
+                // Step 1: Auto-snap 4 amber corners to rectangular reference object if unlocked
+                var detectedRefQuad: List<Point2D>? = null
+                if (!refLocked && presetSnapshot.isRectangular && presetSnapshot.heightMm != null) {
+                    val aspect = presetSnapshot.widthMm / presetSnapshot.heightMm
+                    detectedRefQuad = det.findReferenceQuad(copyBmp, viewW, viewH, aspect)
+                }
+
+                // Step 2: Detect all straight & curved objects in the photo
+                val objects = det.analyzeBitmap(copyBmp, viewW, viewH, runFineLabeling = true)
+                val targetObj = objects.firstOrNull { obj ->
+                    if (detectedRefQuad == null) true
+                    else {
+                        val rx = detectedRefQuad.map { it.x }.average()
+                        val ry = detectedRefQuad.map { it.y }.average()
+                        abs(obj.shape.obb.center.x - rx) > 40.0 || abs(obj.shape.obb.center.y - ry) > 40.0
+                    }
+                }
+
+                activity?.runOnUiThread {
+                    val b = _binding ?: return@runOnUiThread
+                    if (detectedRefQuad != null) {
+                        b.refCanvasView.setReferenceCorners(detectedRefQuad)
+                    }
+
+                    if (targetObj != null) {
+                        val shape = targetObj.shape
+                        val chosenSubMode = when (shape.kind) {
+                            DetectedShapeKind.RECTANGLE -> ReferenceSubMode.RECT
+                            else -> ReferenceSubMode.AREA
+                        }
+                        val snapPts = when (shape.kind) {
+                            DetectedShapeKind.RECTANGLE -> shape.quadCorners
+                            DetectedShapeKind.CIRCLE -> {
+                                val cf = shape.circleFit
+                                if (cf != null) {
+                                    RayPlaneMath.sampleEllipsePoints(cf.center, cf.radius, cf.radius, 0.0, count = 12)
+                                } else shape.quadCorners
+                            }
+                            DetectedShapeKind.ELLIPSE -> {
+                                val ef = shape.ellipseFit
+                                if (ef != null) {
+                                    RayPlaneMath.sampleEllipsePoints(ef.center, ef.semiMajor, ef.semiMinor, ef.angleRad, count = 12)
+                                } else shape.quadCorners
+                            }
+                            DetectedShapeKind.CURVED_FREEFORM -> {
+                                // Subsample smooth contour to 10 draggable handles for easy fine-tuning
+                                val c = shape.contour
+                                if (c.size > 10) {
+                                    val step = c.size.toDouble() / 10.0
+                                    List(10) { i -> c[(i * step).toInt().coerceIn(0, c.lastIndex)] }
+                                } else c
+                            }
+                        }
+                        currentSubMode = chosenSubMode
+                        updateSubModeUi()
+                        b.refCanvasView.setMeasurementPoints(snapPts, chosenSubMode)
+
+                        val cal = b.refCanvasView.getCurrentCalibration()
+                        val metrics = cal?.let { RayPlaneMath.measureShapeWithCalibration(shape, it, presetSnapshot.name) }
+                        if (metrics != null) {
+                            val unit = historyRepo.getUnitSystem()
+                            val mainTxt = if (metrics.diameterMeters != null) {
+                                "${targetObj.label}: Ø ${UnitFormatter.formatLengthMeters(metrics.diameterMeters, unit)}"
+                            } else {
+                                "${targetObj.label}: ${UnitFormatter.formatLengthMeters(metrics.widthMeters, unit)} × ${UnitFormatter.formatLengthMeters(metrics.heightMeters, unit)}"
+                            }
+                            b.tvRefPrimaryValue.text = mainTxt
+                            b.tvRefSecondaryValue.text = "${shape.kind.name} · Area ${UnitFormatter.formatAreaSqMeters(metrics.areaSqMeters, unit)}"
+                        }
+                        b.tvRefHint.text = buildString {
+                            if (detectedRefQuad != null) append("Ref snapped ✓ · ")
+                            append("Detected ${targetObj.label} (${shape.kind.name.lowercase()})")
+                        }
+                    } else if (detectedRefQuad != null) {
+                        b.tvRefHint.text = "Snapped ${presetSnapshot.name} ✓ · Drag cyan handles to measure"
+                    } else {
+                        b.tvRefHint.text = "No clear high-contrast edges found · Align handles manually"
+                    }
+                }
+            } finally {
+                copyBmp.recycle()
+            }
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         cameraProvider?.unbindAll()
+        autoDetector?.close()
+        autoDetector = null
+        scanExecutor.shutdownNow()
         frozenBitmap?.recycle()
         frozenBitmap = null
         _binding = null

@@ -10,8 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import com.google.ar.core.ArCoreApk
 import com.lensmeasure.app.ar.ArMeasureFragment
+import com.lensmeasure.app.auto.AutoMeasureFragment
 import com.lensmeasure.app.data.HistoryRepository
 import com.lensmeasure.app.databinding.ActivityMainBinding
 import com.lensmeasure.app.math.UnitSystem
@@ -23,6 +23,7 @@ import com.lensmeasure.app.ui.HistoryDialogFragment
 class MainActivity : AppCompatActivity() {
 
     enum class AppMode {
+        AUTO,
         AR,
         REFERENCE,
         TILT
@@ -79,13 +80,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchInitialMode() {
-        val arSupported = runCatching {
-            !ArCoreApk.getInstance().checkAvailability(this).isUnsupported
-        }.getOrDefault(false)
-        switchToMode(if (arSupported) AppMode.AR else AppMode.REFERENCE)
+        switchToMode(AppMode.AUTO)
     }
 
     private fun setupTopBar() {
+        binding.tabModeAuto.setOnClickListener { switchToMode(AppMode.AUTO) }
         binding.tabModeAr.setOnClickListener { switchToMode(AppMode.AR) }
         binding.tabModeReference.setOnClickListener { switchToMode(AppMode.REFERENCE) }
         binding.tabModeTilt.setOnClickListener { switchToMode(AppMode.TILT) }
@@ -112,6 +111,7 @@ class MainActivity : AppCompatActivity() {
         currentMode = mode
 
         val fragment = when (mode) {
+            AppMode.AUTO -> AutoMeasureFragment()
             AppMode.AR -> ArMeasureFragment()
             AppMode.REFERENCE -> ReferenceMeasureFragment()
             AppMode.TILT -> TiltMeasureFragment()
@@ -129,10 +129,12 @@ class MainActivity : AppCompatActivity() {
         val inactiveColor = Color.rgb(148, 163, 184)
         val activeBg = R.drawable.bg_glass_card
 
+        binding.tabModeAuto.setTextColor(if (mode == AppMode.AUTO) activeColor else inactiveColor)
         binding.tabModeAr.setTextColor(if (mode == AppMode.AR) activeColor else inactiveColor)
         binding.tabModeReference.setTextColor(if (mode == AppMode.REFERENCE) activeColor else inactiveColor)
         binding.tabModeTilt.setTextColor(if (mode == AppMode.TILT) activeColor else inactiveColor)
 
+        binding.tabModeAuto.setBackgroundResource(if (mode == AppMode.AUTO) activeBg else 0)
         binding.tabModeAr.setBackgroundResource(if (mode == AppMode.AR) activeBg else 0)
         binding.tabModeReference.setBackgroundResource(if (mode == AppMode.REFERENCE) activeBg else 0)
         binding.tabModeTilt.setBackgroundResource(if (mode == AppMode.TILT) activeBg else 0)
@@ -145,6 +147,7 @@ class MainActivity : AppCompatActivity() {
     private fun notifyActiveFragmentUnits() {
         val active = supportFragmentManager.findFragmentById(R.id.fragmentContainer)
         when (active) {
+            is AutoMeasureFragment -> active.onUnitSystemChanged(unitSystem)
             is ArMeasureFragment -> active.onUnitSystemChanged(unitSystem)
             is ReferenceMeasureFragment -> active.onUnitSystemChanged(unitSystem)
             is TiltMeasureFragment -> active.onUnitSystemChanged(unitSystem)

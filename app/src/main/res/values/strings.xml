@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LensMeasure</string>
+    <string name="mode_auto">Auto AI</string>
     <string name="mode_ar">AR 3D</string>
-    <string name="mode_reference">Photo Ruler</string>
-    <string name="mode_tilt">Tilt Height</string>
+    <string name="mode_reference">Photo</string>
+    <string name="mode_tilt">Tilt</string>
 
     <string name="submode_line">Line</string>
     <string name="submode_height">Height</string>
