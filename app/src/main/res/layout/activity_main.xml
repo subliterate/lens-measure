@@ -56,12 +56,12 @@
             app:cornerRadius="24dp" />
     </LinearLayout>
 
-    <!-- Floating Top Toolbar: Mode Switcher + Units + History + Help -->
+    <!-- Floating Top Toolbar: Mode Switcher + Units + History + Update + Help -->
     <LinearLayout
         android:id="@+id/topHudBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="12dp"
+        android:layout_marginHorizontal="10dp"
         android:layout_marginTop="38dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -72,18 +72,18 @@
         <!-- 4-Mode Segmented Pill -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
             android:background="@drawable/bg_glass_pill"
             android:gravity="center"
             android:orientation="horizontal"
-            android:padding="3dp">
+            android:padding="2dp">
 
             <TextView
                 android:id="@+id/tabModeAuto"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.1"
+                android:layout_weight="1.05"
                 android:gravity="center"
                 android:text="@string/mode_auto"
                 android:textColor="@color/text_primary"
@@ -94,7 +94,7 @@
                 android:id="@+id/tabModeAr"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.95"
+                android:layout_weight="0.9"
                 android:gravity="center"
                 android:text="@string/mode_ar"
                 android:textColor="@color/text_secondary"
@@ -116,7 +116,7 @@
                 android:id="@+id/tabModeTilt"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.85"
+                android:layout_weight="0.8"
                 android:gravity="center"
                 android:text="@string/mode_tilt"
                 android:textColor="@color/text_secondary"
@@ -128,44 +128,92 @@
         <TextView
             android:id="@+id/btnUnitToggle"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
             android:background="@drawable/bg_glass_pill"
             android:gravity="center"
-            android:minWidth="46dp"
-            android:paddingHorizontal="10dp"
+            android:minWidth="38dp"
+            android:paddingHorizontal="8dp"
             android:text="cm"
             android:textColor="@color/accent_cyan"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <!-- History Button -->
         <TextView
             android:id="@+id/btnHistory"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_circle_button"
             android:contentDescription="@string/action_history"
             android:gravity="center"
             android:text="≡"
             android:textColor="@color/text_primary"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
+
+        <!-- Update Button with Optional New-Release Badge Dot -->
+        <FrameLayout
+            android:id="@+id/btnUpdateContainer"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp">
+
+            <TextView
+                android:id="@+id/btnUpdate"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_circle_button"
+                android:contentDescription="Check for updates"
+                android:gravity="center"
+                android:text="↓"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/updateBadgeDot"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_primary_fab"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <!-- Help Guide Button -->
         <TextView
             android:id="@+id/btnHelp"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_circle_button"
             android:contentDescription="@string/action_help"
             android:gravity="center"
             android:text="?"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Non-intrusive Floating Update Available Banner -->
+    <TextView
+        android:id="@+id/bannerUpdateAvailable"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_glass_pill"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:text="✨ Update available · Tap to install"
+        android:textColor="@color/accent_emerald"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/topHudBar" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

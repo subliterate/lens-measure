@@ -4,12 +4,16 @@ import android.app.AlertDialog
 import android.app.Dialog
 import android.os.Bundle
 import androidx.fragment.app.DialogFragment
+import com.lensmeasure.app.BuildConfig
+import com.lensmeasure.app.MainActivity
 import com.lensmeasure.app.R
 
 class HelpDialogFragment : DialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val guide = """
+            LensMeasure v${BuildConfig.VERSION_NAME}
+
             1. Auto AI (Instant Recognition & Auto-Measure)
             • Point at any object — recognizes everyday objects on-device AND fits straight edges (rectangles/quads) as well as smooth curves (circles, ovals, freeform silhouettes).
             • AR 3D Scale: Uses ARCore Depth + 3D Plane Projection to measure automatically with zero reference card.
@@ -36,6 +40,9 @@ class HelpDialogFragment : DialogFragment() {
             .setTitle(R.string.help_title)
             .setMessage(guide)
             .setPositiveButton("Got It", null)
+            .setNeutralButton("Check for Updates") { _, _ ->
+                (activity as? MainActivity)?.openUpdateDialog(preload = null)
+            }
             .create()
     }
 }

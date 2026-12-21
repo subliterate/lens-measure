@@ -34,6 +34,11 @@
    - Instant toggle between **Metric** (`mm / cm / m`, `cm² / m²`) and **Imperial** (`in / ft' in"`, `in² / ft²`).
    - Saves annotated PNG snapshots to `Pictures/LensMeasure` and logs every measurement to local history with one-tap copy & delete.
 
+6. **In-App Self-Updates (via GitHub Releases)**
+   - Automatically checks `github.com/subliterate/lens-measure/releases/latest` on startup (rate-limited to once every 6 hours) and displays a non-intrusive update banner + badge dot when a newer semantic version is available.
+   - Tap **`↓`** in the top bar (or **Check for Updates** in the `?` Guide) anytime to inspect release notes, stream-download the APK with live progress, **verify the `.sha256` cryptographic checksum**, and launch the Android installer via a scoped `FileProvider` (with seamless Android 8+ "Install unknown apps" permission handoff).
+   - **Signing tip for permanent in-place updates:** The workflow caches its CI debug keystore automatically; for guaranteed signing continuity indefinitely, add four optional GitHub Repository Secrets (`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) so CI builds permanently signed release APKs.
+
 ## Build & Install
 
 ```bash

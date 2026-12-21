@@ -19,6 +19,11 @@ import com.lensmeasure.app.reference.ReferenceMeasureFragment
 import com.lensmeasure.app.tilt.TiltMeasureFragment
 import com.lensmeasure.app.ui.HelpDialogFragment
 import com.lensmeasure.app.ui.HistoryDialogFragment
+import com.lensmeasure.app.ui.UpdateDialogFragment
+import com.lensmeasure.app.update.AppUpdateManager
+import com.lensmeasure.app.update.ReleaseInfo
+import com.lensmeasure.app.update.UpdateCheckResult
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,6 +36,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var historyRepo: HistoryRepository
+    private lateinit var updateManager: AppUpdateManager
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private var pendingUpdateRelease: ReleaseInfo? = null
     private var currentMode: AppMode? = null
     private var unitSystem: UnitSystem = UnitSystem.METRIC
 
@@ -54,10 +62,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         historyRepo = HistoryRepository(applicationContext)
+        updateManager = AppUpdateManager(applicationContext)
         unitSystem = historyRepo.getUnitSystem()
         updateUnitButton()
 
         setupTopBar()
+        checkForUpdatesSilentlyOnStartup()
 
         binding.btnGrantPermission.setOnClickListener {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -100,9 +110,53 @@ class MainActivity : AppCompatActivity() {
             HistoryDialogFragment().show(supportFragmentManager, "history")
         }
 
+        binding.btnUpdate.setOnClickListener {
+            openUpdateDialog(preload = pendingUpdateRelease)
+        }
+
+        binding.bannerUpdateAvailable.setOnClickListener {
+            openUpdateDialog(preload = pendingUpdateRelease)
+        }
+
         binding.btnHelp.setOnClickListener {
             HelpDialogFragment().show(supportFragmentManager, "help")
         }
+    }
+
+    fun openUpdateDialog(preload: ReleaseInfo? = null) {
+        val dialog = UpdateDialogFragment().apply {
+            preloadedRelease = preload
+            onUpdateDismissedOrSkipped = {
+                pendingUpdateRelease = null
+                binding.updateBadgeDot.visibility = View.GONE
+                binding.bannerUpdateAvailable.visibility = View.GONE
+            }
+        }
+        dialog.show(supportFragmentManager, "app_update")
+    }
+
+    private fun checkForUpdatesSilentlyOnStartup() {
+        if (!updateManager.shouldAutoCheckNow()) return
+        updateExecutor.execute {
+            val result = updateManager.checkForUpdate()
+            if (result is UpdateCheckResult.UpdateAvailable &&
+                !updateManager.isVersionSkipped(result.release.tagName)
+            ) {
+                pendingUpdateRelease = result.release
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    binding.updateBadgeDot.visibility = View.VISIBLE
+                    binding.bannerUpdateAvailable.text =
+                        "✨ Update ${result.release.tagName} available · Tap to install"
+                    binding.bannerUpdateAvailable.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        updateExecutor.shutdownNow()
     }
 
     fun switchToMode(mode: AppMode) {
