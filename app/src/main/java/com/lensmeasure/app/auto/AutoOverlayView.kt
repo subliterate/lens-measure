@@ -7,38 +7,45 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import com.lensmeasure.app.math.Point2D
 import com.lensmeasure.app.math.UnitFormatter
 import com.lensmeasure.app.math.UnitSystem
+import com.lensmeasure.app.vision.AutoMetricDimensions
 import com.lensmeasure.app.vision.DetectedShapeKind
-import com.lensmeasure.app.vision.RayPlaneMath
-import com.lensmeasure.app.vision.TrackedAutoObject
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.hypot
+
+data class OverlayLockedObject(
+    val label: String,
+    val confidence: Float,
+    val kind: DetectedShapeKind,
+    val outlinePoints: List<Point2D>, // Either 2D screen outline OR 60fps 3D-projected screen outline!
+    val centerPoint: Point2D,
+    val metrics: AutoMetricDimensions?,
+    val is3DAnchored: Boolean
+)
 
 /**
- * Real-time vector overlay for Auto AI Object Recognition & Automatic Measurement.
- * Draws geometry tailored to each detected object:
- * - Straight-edged objects: crisp rotated 4-corner quad + corner ticks + W/H edge pills
- * - Circular objects: smooth glowing ring + center crosshair + diameter line
- * - Elliptical objects: smooth rotated ellipse + major/minor axes
- * - Smooth curved silhouettes: traced Chaikin smooth contour + faint OBB + perimeter/area pill
+ * Silky 60 FPS interactive overlay for Tap-to-Focus & Instant Object Measurement.
+ *
+ * - Tap anywhere on screen -> plays crisp expanding focus ripple + triggers seeded object lock!
+ * - Displays minimal center aim ring when idle (zero noisy jumping boxes!).
+ * - When locked onto an object, smoothly draws its fitted straight/curved contour + live
+ *   dimension pills (re-projected at 60 FPS in AR 3D mode so it stays glued to the object!).
  */
 class AutoOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var onObjectTapped: ((TrackedAutoObject?) -> Unit)? = null
+    var onScreenTapped: ((x: Float, y: Float) -> Unit)? = null
 
     @Volatile
-    private var objects: List<TrackedAutoObject> = emptyList()
-
-    @Volatile
-    private var selectedTrackId: Int? = null
+    private var lockedObject: OverlayLockedObject? = null
 
     @Volatile
     private var referenceQuad: List<Point2D>? = null
@@ -46,11 +53,34 @@ class AutoOverlayView @JvmOverloads constructor(
     @Volatile
     private var unitSystem: UnitSystem = UnitSystem.METRIC
 
+    @Volatile
+    private var isSurfaceReady: Boolean = false
+
+    // Smooth tap-to-focus ripple animation state
+    private var tapRippleX = 0f
+    private var tapRippleY = 0f
+    private var tapRippleStartMs = 0L
+    private var lockAnimStartMs = 0L
+
+    private var downX = 0f
+    private var downY = 0f
+
     private val density = resources.displayMetrics.density
+
+    private val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f * density
+    }
+
+    private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 229, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 2.4f * density
+    }
 
     private val shapeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.8f * density
+        strokeWidth = 3.2f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -59,10 +89,10 @@ class AutoOverlayView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
-    private val axisDashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val guideDashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.8f * density
-        pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
+        pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
     }
 
     private val refQuadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -73,25 +103,25 @@ class AutoOverlayView @JvmOverloads constructor(
     }
 
     private val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(220, 12, 17, 24)
+        color = Color.argb(228, 12, 17, 24)
         style = Paint.Style.FILL
     }
 
     private val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.4f * density
+        strokeWidth = 1.5f * density
     }
 
     private val titleTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 11.5f * density
+        textSize = 12f * density
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
     }
 
     private val metricTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(0, 229, 255)
-        textSize = 12.5f * density
+        textSize = 13.5f * density
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
     }
@@ -99,38 +129,72 @@ class AutoOverlayView @JvmOverloads constructor(
     private val workPath = Path()
     private val workRectF = RectF()
 
-    fun updateDetections(
-        newObjects: List<TrackedAutoObject>,
-        selectedId: Int?,
+    fun triggerFocusRipple(x: Float, y: Float) {
+        tapRippleX = x
+        tapRippleY = y
+        tapRippleStartMs = SystemClock.uptimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    fun updateState(
+        obj: OverlayLockedObject?,
         refQuad: List<Point2D>?,
-        units: UnitSystem
+        units: UnitSystem,
+        surfaceReady: Boolean,
+        isNewLock: Boolean = false
     ) {
-        objects = newObjects
-        selectedTrackId = selectedId
+        if (isNewLock && obj != null) {
+            lockAnimStartMs = SystemClock.uptimeMillis()
+        }
+        lockedObject = obj
         referenceQuad = refQuad
         unitSystem = units
+        isSurfaceReady = surfaceReady
         postInvalidateOnAnimation()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            val tx = event.x.toDouble()
-            val ty = event.y.toDouble()
-            val hit = objects.firstOrNull { obj ->
-                val pad = 18.0 * density
-                tx >= obj.bboxLeft - pad && tx <= obj.bboxRight + pad &&
-                    ty >= obj.bboxTop - pad && ty <= obj.bboxBottom + pad
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                return true
             }
-            onObjectTapped?.invoke(hit)
-            return hit != null
+            MotionEvent.ACTION_UP -> {
+                val moved = hypot(event.x - downX, event.y - downY)
+                if (moved < 28f * density) {
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    triggerFocusRipple(event.x, event.y)
+                    onScreenTapped?.invoke(event.x, event.y)
+                    return true
+                }
+            }
         }
-        return true
+        return super.onTouchEvent(event)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val now = SystemClock.uptimeMillis()
+        var needsNextFrame = false
 
-        // 1. Draw auto-detected Reference Card quad (if in Ref Card auto-scale mode)
+        // 1. Subtle center aim ring when no object is locked yet
+        val obj = lockedObject
+        if (obj == null) {
+            val cx = width * 0.5f
+            val cy = height * 0.48f
+            val r = 24f * density
+            val tick = 7f * density
+            reticlePaint.color = if (isSurfaceReady) Color.argb(215, 0, 229, 255) else Color.argb(145, 220, 230, 240)
+            canvas.drawCircle(cx, cy, r, reticlePaint)
+            canvas.drawCircle(cx, cy, 3f * density, reticlePaint)
+            canvas.drawLine(cx - r - tick, cy, cx - r + 3f, cy, reticlePaint)
+            canvas.drawLine(cx + r - 3f, cy, cx + r + tick, cy, reticlePaint)
+            canvas.drawLine(cx, cy - r - tick, cx, cy - r + 3f, reticlePaint)
+            canvas.drawLine(cx, cy + r - 3f, cx, cy + r + tick, reticlePaint)
+        }
+
+        // 2. Auto-detected Reference Card quad (if in Auto Ref Card mode)
         referenceQuad?.let { quad ->
             if (quad.size == 4) {
                 workPath.reset()
@@ -138,142 +202,105 @@ class AutoOverlayView @JvmOverloads constructor(
                 for (i in 1 until 4) workPath.lineTo(quad[i].x.toFloat(), quad[i].y.toFloat())
                 workPath.close()
                 canvas.drawPath(workPath, refQuadPaint)
-                val cx = quad.map { it.x }.average().toFloat()
-                val cy = quad.map { it.y }.average().toFloat()
-                drawPill(canvas, cx, cy, "Auto Ref Card ✓", null, Color.rgb(255, 179, 0))
+                val qx = quad.map { it.x }.average().toFloat()
+                val qy = quad.map { it.y }.average().toFloat()
+                drawPill(canvas, qx, qy, "Ref Card ✓", null, Color.rgb(255, 179, 0), 255)
             }
         }
 
-        // 2. Draw each recognized object + tailored straight/curved geometry + live measurement
-        val currentList = objects
-        val selId = selectedTrackId
-        for (obj in currentList) {
-            val isSelected = (selId != null && obj.trackId == selId) || (selId == null && obj == currentList.firstOrNull())
-            drawTrackedObject(canvas, obj, isSelected)
-        }
-    }
+        // 3. Locked object outline + smooth entry fade-in + dimension pills
+        if (obj != null && obj.outlinePoints.size >= 3) {
+            val lockElapsed = (now - lockAnimStartMs).coerceAtLeast(0L)
+            val animT = (lockElapsed / 220f).coerceIn(0f, 1f)
+            if (animT < 1f) needsNextFrame = true
 
-    private fun drawTrackedObject(canvas: Canvas, obj: TrackedAutoObject, isSelected: Boolean) {
-        val accent = when (obj.shape.kind) {
-            DetectedShapeKind.CIRCLE -> Color.rgb(0, 230, 118)
-            DetectedShapeKind.ELLIPSE -> Color.rgb(124, 255, 203)
-            DetectedShapeKind.RECTANGLE -> Color.rgb(0, 229, 255)
-            DetectedShapeKind.CURVED_FREEFORM -> Color.rgb(255, 179, 0)
-        }
+            val accent = when (obj.kind) {
+                DetectedShapeKind.CIRCLE -> Color.rgb(0, 230, 118)
+                DetectedShapeKind.ELLIPSE -> Color.rgb(124, 255, 203)
+                DetectedShapeKind.RECTANGLE -> Color.rgb(0, 229, 255)
+                DetectedShapeKind.CURVED_FREEFORM -> Color.rgb(255, 179, 0)
+            }
 
-        shapeStrokePaint.color = accent
-        shapeStrokePaint.strokeWidth = if (isSelected) 3.4f * density else 2.2f * density
-        shapeFillPaint.color = Color.argb(
-            if (isSelected) 48 else 24,
-            Color.red(accent), Color.green(accent), Color.blue(accent)
-        )
-        axisDashedPaint.color = Color.argb(200, Color.red(accent), Color.green(accent), Color.blue(accent))
+            val alphaStroke = (255 * animT).toInt().coerceIn(80, 255)
+            val alphaFill = (52 * animT).toInt().coerceIn(10, 52)
+            shapeStrokePaint.color = Color.argb(alphaStroke, Color.red(accent), Color.green(accent), Color.blue(accent))
+            shapeFillPaint.color = Color.argb(alphaFill, Color.red(accent), Color.green(accent), Color.blue(accent))
+            guideDashedPaint.color = Color.argb((190 * animT).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent))
 
-        val shape = obj.shape
-        when (shape.kind) {
-            DetectedShapeKind.CIRCLE -> {
-                val cf = shape.circleFit
-                if (cf != null) {
-                    val cx = cf.center.x.toFloat()
-                    val cy = cf.center.y.toFloat()
-                    val r = cf.radius.toFloat()
-                    canvas.drawCircle(cx, cy, r, shapeFillPaint)
-                    canvas.drawCircle(cx, cy, r, shapeStrokePaint)
-                    // Diameter line & center dot
-                    canvas.drawLine(cx - r, cy, cx + r, cy, axisDashedPaint)
-                    canvas.drawCircle(cx, cy, 4f * density, shapeStrokePaint)
+            val pts = obj.outlinePoints
+            workPath.reset()
+            workPath.moveTo(pts[0].x.toFloat(), pts[0].y.toFloat())
+            for (i in 1 until pts.size) {
+                workPath.lineTo(pts[i].x.toFloat(), pts[i].y.toFloat())
+            }
+            workPath.close()
+            canvas.drawPath(workPath, shapeFillPaint)
+            canvas.drawPath(workPath, shapeStrokePaint)
+
+            if (obj.kind == DetectedShapeKind.RECTANGLE && pts.size == 4) {
+                for (c in pts) {
+                    canvas.drawCircle(c.x.toFloat(), c.y.toFloat(), 5f * density, shapeStrokePaint)
+                }
+            } else if (obj.kind == DetectedShapeKind.CIRCLE || obj.kind == DetectedShapeKind.ELLIPSE) {
+                // Draw clean diameter / major-axis line across opposite contour points
+                val oppositeIdx = pts.size / 2
+                canvas.drawLine(
+                    pts[0].x.toFloat(), pts[0].y.toFloat(),
+                    pts[oppositeIdx].x.toFloat(), pts[oppositeIdx].y.toFloat(),
+                    guideDashedPaint
+                )
+                canvas.drawCircle(obj.centerPoint.x.toFloat(), obj.centerPoint.y.toFloat(), 4f * density, shapeStrokePaint)
+            }
+
+            // Compute top anchor for clean label pill
+            var minY = Double.POSITIVE_INFINITY
+            var minX = Double.POSITIVE_INFINITY
+            var maxX = Double.NEGATIVE_INFINITY
+            for (p in pts) {
+                if (p.y < minY) minY = p.y
+                if (p.x < minX) minX = p.x
+                if (p.x > maxX) maxX = p.x
+            }
+
+            val shapeTag = when (obj.kind) {
+                DetectedShapeKind.CIRCLE -> "Circle"
+                DetectedShapeKind.ELLIPSE -> "Oval"
+                DetectedShapeKind.RECTANGLE -> "Rect"
+                DetectedShapeKind.CURVED_FREEFORM -> "Curve"
+            }
+            val lockIcon = if (obj.is3DAnchored) "3D ✓" else shapeTag
+            val line1 = "${obj.label} · $lockIcon"
+            val line2 = obj.metrics?.let { m ->
+                if (m.diameterMeters != null) {
+                    "Ø ${UnitFormatter.formatLengthMeters(m.diameterMeters, unitSystem)}"
                 } else {
-                    drawClosedPath(canvas, shape.contour)
+                    "${UnitFormatter.formatLengthMeters(m.widthMeters, unitSystem)} × ${UnitFormatter.formatLengthMeters(m.heightMeters, unitSystem)}"
                 }
-            }
+            } ?: "Calibrating scale..."
 
-            DetectedShapeKind.ELLIPSE -> {
-                val ef = shape.ellipseFit
-                if (ef != null) {
-                    val pts = RayPlaneMath.sampleEllipsePoints(
-                        ef.center, ef.semiMajor, ef.semiMinor, ef.angleRad, count = 48
-                    )
-                    drawClosedPath(canvas, pts)
-                    // Major & minor axis guides
-                    val ca = cos(ef.angleRad)
-                    val sa = sin(ef.angleRad)
-                    canvas.drawLine(
-                        (ef.center.x - ef.semiMajor * ca).toFloat(),
-                        (ef.center.y - ef.semiMajor * sa).toFloat(),
-                        (ef.center.x + ef.semiMajor * ca).toFloat(),
-                        (ef.center.y + ef.semiMajor * sa).toFloat(),
-                        axisDashedPaint
-                    )
-                    canvas.drawLine(
-                        (ef.center.x + ef.semiMinor * sa).toFloat(),
-                        (ef.center.y - ef.semiMinor * ca).toFloat(),
-                        (ef.center.x - ef.semiMinor * sa).toFloat(),
-                        (ef.center.y + ef.semiMinor * ca).toFloat(),
-                        axisDashedPaint
-                    )
-                } else {
-                    drawClosedPath(canvas, shape.contour)
-                }
-            }
+            val pillX = ((minX + maxX) * 0.5).toFloat()
+                .coerceIn(95f * density, (width - 95f * density).coerceAtLeast(95f * density))
+            val pillY = (minY.toFloat() - 28f * density)
+                .coerceIn(142f * density, (height - 235f * density).coerceAtLeast(142f * density))
 
-            DetectedShapeKind.RECTANGLE -> {
-                drawClosedPath(canvas, shape.quadCorners)
-                // Crisp corner dots
-                for (c in shape.quadCorners) {
-                    canvas.drawCircle(c.x.toFloat(), c.y.toFloat(), 4.5f * density, shapeStrokePaint)
-                }
-            }
-
-            DetectedShapeKind.CURVED_FREEFORM -> {
-                // Draw the true smooth traced curve AND subtle oriented bounding box
-                drawClosedPath(canvas, shape.contour)
-                val obb = shape.obb.corners
-                if (obb.size == 4) {
-                    workPath.reset()
-                    workPath.moveTo(obb[0].x.toFloat(), obb[0].y.toFloat())
-                    for (i in 1 until 4) workPath.lineTo(obb[i].x.toFloat(), obb[i].y.toFloat())
-                    workPath.close()
-                    canvas.drawPath(workPath, axisDashedPaint)
-                }
-            }
+            drawPill(canvas, pillX, pillY, line1, line2, accent, alphaStroke)
         }
 
-        // Draw floating object recognition + auto-measurement badge
-        val confPct = (obj.labelConfidence * 100f).toInt().coerceIn(50, 99)
-        val shapeTag = when (shape.kind) {
-            DetectedShapeKind.CIRCLE -> "Circle"
-            DetectedShapeKind.ELLIPSE -> "Oval"
-            DetectedShapeKind.RECTANGLE -> "Rect"
-            DetectedShapeKind.CURVED_FREEFORM -> "Curve"
+        // 4. Expanding camera tap-to-focus ripple animation (450 ms)
+        val rippleElapsed = now - tapRippleStartMs
+        if (tapRippleStartMs > 0L && rippleElapsed in 0..450L) {
+            val t = rippleElapsed / 450f
+            val radius = (14f + 34f * t) * density
+            val alpha = ((1f - t) * 235f).toInt().coerceIn(0, 255)
+            ripplePaint.color = Color.argb(alpha, 0, 229, 255)
+            canvas.drawCircle(tapRippleX, tapRippleY, radius, ripplePaint)
+            canvas.drawCircle(tapRippleX, tapRippleY, (6f * (1f - t * 0.5f)) * density, ripplePaint)
+            needsNextFrame = true
         }
-        val titleLine = "${obj.label} · $shapeTag ($confPct%)"
 
-        val metricLine = obj.metrics?.let { m ->
-            if (m.diameterMeters != null) {
-                "Ø ${UnitFormatter.formatLengthMeters(m.diameterMeters, unitSystem)}"
-            } else {
-                "${UnitFormatter.formatLengthMeters(m.widthMeters, unitSystem)} × ${UnitFormatter.formatLengthMeters(m.heightMeters, unitSystem)}"
-            }
-        } ?: "Calibrating scale..."
-
-        val labelX = ((obj.bboxLeft + obj.bboxRight) * 0.5).toFloat()
-            .coerceIn(90f * density, (width - 90f * density).coerceAtLeast(90f * density))
-        val labelY = (obj.bboxTop.toFloat() - 28f * density)
-            .coerceIn(145f * density, (height - 230f * density).coerceAtLeast(145f * density))
-
-        drawPill(canvas, labelX, labelY, titleLine, metricLine, accent)
-    }
-
-    private fun drawClosedPath(canvas: Canvas, pts: List<Point2D>) {
-        if (pts.size < 3) return
-        workPath.reset()
-        workPath.moveTo(pts[0].x.toFloat(), pts[0].y.toFloat())
-        for (i in 1 until pts.size) {
-            workPath.lineTo(pts[i].x.toFloat(), pts[i].y.toFloat())
+        if (needsNextFrame) {
+            postInvalidateOnAnimation()
         }
-        workPath.close()
-        canvas.drawPath(workPath, shapeFillPaint)
-        canvas.drawPath(workPath, shapeStrokePaint)
     }
 
     private fun drawPill(
@@ -282,10 +309,11 @@ class AutoOverlayView @JvmOverloads constructor(
         cy: Float,
         line1: String,
         line2: String?,
-        borderColor: Int
+        borderColor: Int,
+        alpha: Int
     ) {
-        val padH = 10f * density
-        val padV = 5f * density
+        val padH = 11f * density
+        val padV = 6f * density
         val w1 = titleTextPaint.measureText(line1)
         val w2 = if (line2 != null) metricTextPaint.measureText(line2) else 0f
         val maxW = maxOf(w1, w2)
@@ -302,15 +330,17 @@ class AutoOverlayView @JvmOverloads constructor(
             cx + maxW / 2f + padH,
             cy + totalH / 2f + padV
         )
-        canvas.drawRoundRect(workRectF, 12f * density, 12f * density, pillBgPaint)
-        pillStrokePaint.color = borderColor
-        canvas.drawRoundRect(workRectF, 12f * density, 12f * density, pillStrokePaint)
+        pillBgPaint.alpha = (alpha * 0.90f).toInt()
+        canvas.drawRoundRect(workRectF, 13f * density, 13f * density, pillBgPaint)
+        pillStrokePaint.color = Color.argb(alpha, Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor))
+        canvas.drawRoundRect(workRectF, 13f * density, 13f * density, pillStrokePaint)
 
+        titleTextPaint.alpha = alpha
         if (line2 != null) {
             val y1 = workRectF.top + padV - fm1.ascent
             val y2 = y1 + h1 + 1f * density
             canvas.drawText(line1, cx, y1, titleTextPaint)
-            metricTextPaint.color = borderColor
+            metricTextPaint.color = Color.argb(alpha, Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor))
             canvas.drawText(line2, cx, y2, metricTextPaint)
         } else {
             val y1 = cy - (fm1.ascent + fm1.descent) / 2f

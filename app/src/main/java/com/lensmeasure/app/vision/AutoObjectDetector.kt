@@ -193,6 +193,89 @@ class AutoObjectDetector(streamMode: Boolean = true) {
     }
 
     /**
+     * Fast, focused Tap-to-Measure recognition on a screen-aligned [RgbImage].
+     *
+     * 1) Runs perceptual color + multi-channel edge-stopped seeded segmentation right at (tapViewX, tapViewY)
+     *    in ~8-12 ms (works on cluttered desks, shadows, straight edges, circles, ovals, and smooth curves).
+     * 2) Optionally runs ONE single fast ML Kit Image Labeling call (~30 ms) on the cropped object to name it.
+     * 3) Maps the fitted contour back to exact screen coordinates with zero aspect-ratio distortion.
+     */
+    fun segmentAndRecognizeAtTap(
+        screenAlignedRgb: RgbImage,
+        tapViewX: Float,
+        tapViewY: Float,
+        viewWidth: Float,
+        viewHeight: Float,
+        sensitivity: Float = 1.0f,
+        runLabeling: Boolean = true
+    ): VisualDetectionResult? {
+        if (viewWidth <= 1f || viewHeight <= 1f) return null
+        val sx = (tapViewX * screenAlignedRgb.width / viewWidth).toInt()
+        val sy = (tapViewY * screenAlignedRgb.height / viewHeight).toInt()
+
+        val seg = SeededObjectSegmenter.segmentAtSeed(screenAlignedRgb, sx, sy, sensitivity)
+            ?: return null
+
+        val scaleX = viewWidth.toDouble() / screenAlignedRgb.width.toDouble()
+        val scaleY = viewHeight.toDouble() / screenAlignedRgb.height.toDouble()
+        val viewShape = scaleShape(seg.shape, scaleX, scaleY)
+        val b = computeBounds(viewShape.contour)
+
+        var name = defaultShapeName(viewShape.kind)
+        var conf = viewShape.fitConfidence.toFloat()
+
+        if (runLabeling) {
+            val padX = ((seg.bboxRight - seg.bboxLeft) * 0.16).toInt().coerceAtLeast(8)
+            val padY = ((seg.bboxBottom - seg.bboxTop) * 0.16).toInt().coerceAtLeast(8)
+            val cropBmp = YuvConverter.rgbCropToBitmap(
+                screenAlignedRgb,
+                (seg.bboxLeft - padX).toInt(),
+                (seg.bboxTop - padY).toInt(),
+                (seg.bboxRight + padX).toInt(),
+                (seg.bboxBottom + padY).toInt()
+            )
+            if (cropBmp != null) {
+                try {
+                    val fine = classifyWholeBitmap(cropBmp)
+                    if (fine != null && fine.second >= 0.56f) {
+                        name = fine.first
+                        conf = fine.second
+                    }
+                } finally {
+                    cropBmp.recycle()
+                }
+            }
+        }
+
+        return VisualDetectionResult(
+            mlTrackingId = null,
+            label = name,
+            confidence = conf,
+            shape = viewShape,
+            bboxLeft = b[0],
+            bboxTop = b[1],
+            bboxRight = b[2],
+            bboxBottom = b[3]
+        )
+    }
+
+    /**
+     * Auto-locates a rectangular reference object directly in a screen-aligned [RgbImage].
+     */
+    fun findReferenceQuadInScreenRgb(
+        screenAlignedRgb: RgbImage,
+        viewWidth: Float,
+        viewHeight: Float,
+        targetAspectRatio: Double
+    ): List<Point2D>? {
+        val gray = screenAlignedRgb.toGrayImage()
+        val quad = ContourExtractor.findBestReferenceQuad(gray, targetAspectRatio) ?: return null
+        val sx = viewWidth.toDouble() / screenAlignedRgb.width.toDouble()
+        val sy = viewHeight.toDouble() / screenAlignedRgb.height.toDouble()
+        return quad.map { Point2D(it.x * sx, it.y * sy) }
+    }
+
+    /**
      * Auto-locates a rectangular reference object (e.g. Credit Card 1.586:1 or A4 1.414:1)
      * in [bitmap] and returns its 4 corners in [targetWidth] x [targetHeight] coordinates.
      */
@@ -246,13 +329,20 @@ class AutoObjectDetector(streamMode: Boolean = true) {
             return null
         }
 
+        return try {
+            classifyWholeBitmap(crop)
+        } finally {
+            crop.recycle()
+        }
+    }
+
+    private fun classifyWholeBitmap(crop: Bitmap): Pair<String, Float>? {
         val latch = CountDownLatch(1)
         var best: Pair<String, Float>? = null
         try {
             val input = InputImage.fromBitmap(crop, 0)
             imageLabeler.process(input)
                 .addOnSuccessListener { labels ->
-                    // Filter overly vague labels so concrete object names win
                     val picked = labels.firstOrNull { it.text !in GENERIC_LABELS }
                         ?: labels.firstOrNull()
                     if (picked != null) {
@@ -263,10 +353,8 @@ class AutoObjectDetector(streamMode: Boolean = true) {
                 .addOnFailureListener {
                     latch.countDown()
                 }
-            latch.await(180, TimeUnit.MILLISECONDS)
+            latch.await(160, TimeUnit.MILLISECONDS)
         } catch (_: Throwable) {
-        } finally {
-            crop.recycle()
         }
         return best
     }

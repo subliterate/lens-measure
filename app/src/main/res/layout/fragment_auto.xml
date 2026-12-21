@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark">
 
-    <!-- Backend A: ARCore OpenGL Surface (used when Scale Source == AR 3D) -->
+    <!-- Backend A: ARCore OpenGL Surface (60 FPS 3D plane/depth tracking) -->
     <android.opengl.GLSurfaceView
         android:id="@+id/autoArSurfaceView"
         android:layout_width="0dp"
@@ -16,7 +16,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Backend B: CameraX Preview (used on non-ARCore devices or Ref Card / Dist Est. modes) -->
+    <!-- Backend B: CameraX Preview (60 FPS with hardware tap-to-focus) -->
     <androidx.camera.view.PreviewView
         android:id="@+id/autoCameraPreview"
         android:layout_width="0dp"
@@ -27,7 +27,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Real-Time Object Recognition & Straight/Curved Shape Overlay -->
+    <!-- Smooth 60 FPS Tap-to-Measure Overlay -->
     <com.lensmeasure.app.auto.AutoOverlayView
         android:id="@+id/autoOverlayView"
         android:layout_width="0dp"
@@ -42,8 +42,8 @@
         android:id="@+id/autoTopStatusRow"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
-        android:layout_marginTop="90dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="88dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         app:layout_constraintEnd_toEndOf="parent"
@@ -73,17 +73,17 @@
             android:maxLines="1"
             android:paddingHorizontal="12dp"
             android:paddingVertical="7dp"
-            android:text="Scanning for objects &amp; curves..."
+            android:text="Tap any object on screen to measure"
             android:textColor="@color/text_primary"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Optional Distance Slider (shown only in Pinhole Distance Est. mode) -->
+    <!-- Optional Distance Slider (shown only in Distance Est. mode) -->
     <LinearLayout
         android:id="@+id/autoDistanceSliderCard"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="20dp"
+        android:layout_marginHorizontal="18dp"
         android:layout_marginBottom="8dp"
         android:background="@drawable/bg_glass_card"
         android:orientation="vertical"
@@ -125,12 +125,12 @@
             android:progress="35" />
     </LinearLayout>
 
-    <!-- Selected / Primary Auto-Measured Object Readout Card -->
+    <!-- Locked Object Readout + Quick Fit Sensitivity (- / +) Card -->
     <LinearLayout
         android:id="@+id/autoReadoutCard"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="18dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="12dp"
         android:background="@drawable/bg_glass_card"
         android:orientation="vertical"
@@ -153,7 +153,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Point camera at any object"
+                android:text="Tap any object to measure"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -162,28 +162,77 @@
                 android:id="@+id/tvAutoShapeBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AUTO AI"
+                android:text="TAP FOCUS"
                 android:textColor="@color/accent_amber"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvAutoPrimaryMetrics"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="--"
-            android:textColor="@color/accent_cyan"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvAutoPrimaryMetrics"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="--"
+                android:textColor="@color/accent_cyan"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <!-- Instant Fit Sensitivity Fine-Tuning (- / +) -->
+            <LinearLayout
+                android:id="@+id/fitSensitivityGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/btnFitTighter"
+                    android:layout_width="28dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="−"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="4dp"
+                    android:text="Fit"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnFitWider"
+                    android:layout_width="28dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="+"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvAutoSecondaryMetrics"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Detects straight edges, circles, ovals &amp; smooth curves"
+            android:text="Works on straight edges, circles, ovals &amp; smooth curves"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>
@@ -202,28 +251,6 @@
         app:layout_constraintStart_toStartOf="parent">
 
         <TextView
-            android:id="@+id/btnAutoPause"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:background="@drawable/bg_circle_button"
-            android:gravity="center"
-            android:text="⏸"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/btnAutoCaptureSave"
-            android:layout_width="70dp"
-            android:layout_height="70dp"
-            android:layout_marginHorizontal="22dp"
-            android:background="@drawable/bg_primary_fab"
-            android:gravity="center"
-            android:text="SAVE"
-            android:textColor="#041016"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/btnAutoClearSelection"
             android:layout_width="52dp"
             android:layout_height="52dp"
@@ -232,6 +259,27 @@
             android:text="↺"
             android:textColor="@color/text_primary"
             android:textSize="22sp" />
+
+        <TextView
+            android:id="@+id/btnAutoMeasureCenter"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginHorizontal="22dp"
+            android:background="@drawable/bg_primary_fab"
+            android:gravity="center"
+            android:text="SCAN"
+            android:textColor="#041016"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnAutoCaptureSave"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_circle_button"
+            android:gravity="center"
+            android:text="📷"
+            android:textSize="18sp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

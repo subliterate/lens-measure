@@ -14,12 +14,12 @@ class HelpDialogFragment : DialogFragment() {
         val guide = """
             LensMeasure v${BuildConfig.VERSION_NAME}
 
-            1. Auto AI (Instant Recognition & Auto-Measure)
-            • Point at any object — recognizes everyday objects on-device AND fits straight edges (rectangles/quads) as well as smooth curves (circles, ovals, freeform silhouettes).
-            • AR 3D Scale: Uses ARCore Depth + 3D Plane Projection to measure automatically with zero reference card.
-            • Auto Ref Card: Place a credit card in view for millimeter-exact perspective-corrected sizing on any Android phone.
-            • Distance Est.: Uses real camera focal length + distance slider when neither AR nor a card is used.
-            • Tap any detected object to inspect full Perimeter, Area & Dimensions; tap SAVE to log & export.
+            1. Auto AI (Tap-to-Focus & Instant Measure)
+            • Tap directly on ANY object on screen (or aim the center ring and tap SCAN) — focuses cleanly on that single object without background clutter!
+            • Fits both straight edges (rectangles/quads) and smooth curves (circles, ovals, freeform silhouettes) and names the object on-device.
+            • In AR 3D mode, the outline pins in 3D space at 60 FPS as you move the phone.
+            • Use Fit (− / +) to instantly tighten or widen the outline on multi-colored or patterned objects.
+            • Scale modes: AR 3D Depth/Planes (zero card), Auto Ref Card (place a credit card for mm precision), or Distance Est. (optical lens).
 
             2. AR 3D Manual Tape Measure
             • Best for custom point-to-point rooms, furniture, walls & boxes (0.3 m – 6 m).

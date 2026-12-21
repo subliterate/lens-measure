@@ -2,18 +2,14 @@
 
 **LensMeasure** is a native Kotlin Android app that performs **instant on-device object recognition and automatic measurements** (for both straight-edged objects and smooth curved/circular/oval silhouettes), alongside manual precision tools:
 
-1. **Auto AI — Instant Object Recognition & Automatic Measurement** *(On-device ML Kit + Pure-Kotlin CV Curve/Shape Fitter + ARCore / Homography / Pinhole Scale)*
-   - Recognizes everyday objects on-device using **ML Kit Object Detection & Image Labeling** (offline, real-time).
-   - Fits tight geometric models to **both straight edges AND smooth curves**:
-     - **Straight-edged objects** (`Rectangle / Quad`): Ramer-Douglas-Peucker 4-corner detection + Rotating Calipers Minimum-Area Oriented Bounding Box (`W × H`, Area, Perimeter).
-     - **Circular objects** (`Circle`): Kåsa algebraic least-squares circle fit (`Ø Diameter`, Circumference, Area).
-     - **Elliptical / Oval objects** (`Ellipse`): Second-moment/PCA oriented ellipse fit (`Major × Minor Axes`, Ramanujan Perimeter, Area).
-     - **Smooth continuous freeform curves** (`Curved Object`): Chaikin corner-cutting smooth contour tracing (eliminates pixel-staircase bias) with arc-length Perimeter, Shoelace Area, and OBB dimensions.
+1. **Auto AI — Tap-to-Focus Object Recognition & Automatic Measurement** *(60 FPS AR 3D Lock + Color/Edge Seeded Segmentation + ML Kit)*
+   - **Tap directly on any object** (or aim the center ring and tap `SCAN`) for instant hardware autofocus + focused isolation of **that exact object** — zero noisy background boxes or GL-thread stutter.
+   - Uses a shadow-tolerant YCbCr + multi-channel RGB Sobel **Seeded Object Segmenter** (`SeededObjectSegmenter`) with automatic hole-filling (ignores logos, text, and glare) and pixel-exact screen-aligned YUV sampling (`Coordinates2d.VIEW → IMAGE_PIXELS` in ARCore; `FILL_CENTER` exact crop in CameraX).
+   - Fits tight geometric models to **both straight edges AND smooth curves** (`RECTANGLE`, `CIRCLE`, `ELLIPSE`, `CURVED_FREEFORM`), runs a single fast ML Kit label on the cropped object, and provides instant **Fit `−` / `+`** sensitivity tuning.
    - **3 Automatic Real-World Scale Engines**:
-     - **AR 3D Depth & Plane Projection** (default on ARCore devices): Projects 2D straight/curved contours directly onto 3D AR planes (automatically un-warping oblique perspective!) or uses ARCore Depth API + camera intrinsics.
-     - **Auto Ref Card** (works on every Android phone): Automatically detects an ISO Credit Card in view, computes a 4-corner perspective homography, and measures every other object on that plane in millimeters.
-     - **Optical Pinhole Distance Est.**: Uses real Camera2 focal length & sensor size + working distance slider.
-   - Includes temporal EMA tracking (`MeasurementTracker`) for jitter-free live readouts, tap-to-inspect, freeze/pause, and annotated PNG export.
+     - **AR 3D Depth & Plane Projection** (default on ARCore devices): Unprojects the fitted straight/curved outline onto the 3D surface/depth plane and re-projects it at **60 FPS** so it stays glued to the object in 3D as you move the phone.
+     - **Auto Ref Card** (works on every Android phone): Automatically detects an ISO Credit Card in view for millimeter-exact perspective-corrected sizing.
+     - **Optical Pinhole Distance Est.**: Uses real Camera2 focal length & sensor size + live working distance slider.
 
 2. **AR 3D Tape Measure** *(Google ARCore + Depth API + OpenGL ES 2.0)*
    - **Line / Chain**: Pin multiple 3D anchors to measure distances and multi-segment chains.

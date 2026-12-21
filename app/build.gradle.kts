@@ -7,8 +7,8 @@ android {
     namespace = "com.lensmeasure.app"
     compileSdk = 34
 
-    val appVersionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.2.0"
-    val appVersionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 10200
+    val appVersionName = (project.findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.3.0"
+    val appVersionCode = (project.findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 10300
     val updateRepo = (project.findProperty("updateRepo") as? String)?.takeIf { it.isNotBlank() }
         ?: "subliterate/lens-measure"
 

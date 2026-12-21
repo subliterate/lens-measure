@@ -368,6 +368,46 @@ object RayPlaneMath {
         return (distanceMeters * sensorSpanMm) / (focalLengthMm * imageSpanPx.toDouble())
     }
 
+    /**
+     * Unprojects a list of 2D screen outline points onto a 3D plane (tabletop, wall, or depth plane)
+     * so the fitted outline stays locked in 3D world space at 60 FPS as the user moves the phone.
+     */
+    fun unprojectOutlineToPlane3D(
+        points2d: List<Point2D>,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        invVpMatrix: FloatArray,
+        planePoint: Vec3,
+        planeNormal: Vec3
+    ): List<Vec3>? {
+        if (points2d.size < 3) return null
+        val out = ArrayList<Vec3>(points2d.size)
+        for (p in points2d) {
+            val (ro, rd) = unprojectScreenRay(
+                p.x.toFloat(), p.y.toFloat(), viewportWidth, viewportHeight, invVpMatrix
+            ) ?: return null
+            val hit = intersectRayWithPlane(ro, rd, planePoint, planeNormal) ?: return null
+            out.add(hit)
+        }
+        return out
+    }
+
+    /** Projects a 3D world point through [vpMatrix] into 2D screen pixels (origin top-left). */
+    fun projectWorldToScreen(
+        world: Vec3,
+        vpMatrix: FloatArray,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ): Point2D? {
+        val clip = mulMat4Vec4(vpMatrix, world.x, world.y, world.z, 1f)
+        if (clip[3] <= 0.02f) return null
+        val ndcX = clip[0] / clip[3]
+        val ndcY = clip[1] / clip[3]
+        val sx = (ndcX * 0.5 + 0.5) * viewportWidth
+        val sy = (0.5 - ndcY * 0.5) * viewportHeight
+        return Point2D(sx, sy)
+    }
+
     /** Helper to generate [count] boundary points along a fitted circle or ellipse for overlay rendering. */
     fun sampleEllipsePoints(
         center: Point2D,
